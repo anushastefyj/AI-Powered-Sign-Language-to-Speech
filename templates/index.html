@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Sign Language to Speech Converter</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="w-full py-6 border-b border-slate-800 glass-panel">
+        <div class="max-w-6xl mx-auto px-6 flex justify-between items-center">
+            <h1 class="text-2xl font-bold tracking-tight bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
+                ASL Sign Language to Speech Converter
+            </h1>
+            <span class="px-3 py-1 text-xs rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
+                Phase 2 Web Demo
+            </span>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Left 2 Columns: Video Feed & UI Controls -->
+        <div class="lg:col-span-2 flex flex-col gap-6">
+            
+            <!-- Webcam Screen Panel -->
+            <div class="glass-panel rounded-2xl overflow-hidden glow-indigo p-4 flex flex-col items-center justify-center relative min-h-[380px]">
+                <!-- Hidden components for video capture -->
+                <video id="webcam" autoplay playsinline class="hidden"></video>
+                <canvas id="canvas" class="hidden"></canvas>
+
+                <!-- Processed frame feed -->
+                <img id="processed-feed" src="" alt="Webcam Stream" class="w-full max-w-[640px] aspect-[4/3] rounded-xl object-cover bg-slate-900 border border-slate-800 hidden">
+                
+                <!-- Camera Standby / Loading Placeholder -->
+                <div id="camera-placeholder" class="text-center p-8 flex flex-col items-center justify-center gap-4">
+                    <div class="w-16 h-16 rounded-full border-4 border-slate-800 border-t-indigo-500 animate-spin"></div>
+                    <p class="text-slate-400 font-medium">Camera is inactive. Click "Start Camera" to begin.</p>
+                </div>
+
+                <!-- Floating prediction confidence on camera overlay -->
+                <div id="prediction-badge" class="absolute top-8 left-8 glass-panel px-4 py-2 rounded-xl border border-white/10 hidden">
+                    <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Active Gesture</p>
+                    <p id="hud-prediction" class="text-xl font-bold text-emerald-400">None</p>
+                </div>
+            </div>
+
+            <!-- Action buttons panel -->
+            <div class="glass-panel rounded-2xl p-6 grid grid-cols-2 sm:grid-cols-5 gap-4">
+                <button id="btn-start" class="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold transition-all shadow-lg active:scale-95 text-center">
+                    Start Camera
+                </button>
+                <button id="btn-stop" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold transition-all active:scale-95 text-center border border-slate-700" disabled>
+                    Stop Camera
+                </button>
+                <button id="btn-space" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold transition-all active:scale-95 text-center border border-slate-700">
+                    Space [ ]
+                </button>
+                <button id="btn-backspace" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold transition-all active:scale-95 text-center border border-slate-700">
+                    Backspace
+                </button>
+                <button id="btn-clear" class="col-span-2 sm:col-span-1 px-4 py-3 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-300 font-semibold transition-all active:scale-95 text-center border border-rose-800/40">
+                    Clear Text
+                </button>
+            </div>
+
+        </div>
+
+        <!-- Right Column: Status & Real-time Output HUD -->
+        <div class="flex flex-col gap-6">
+            
+            <!-- Real-time Recognition Box -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col justify-between h-48 border border-white/10">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-widest mb-2">Detected Symbol</h2>
+                    <div class="flex items-baseline gap-4">
+                        <span id="char-prediction" class="text-6xl font-black text-white predict-grow">-</span>
+                        <span id="char-confidence" class="text-emerald-400 font-semibold">0.0%</span>
+                    </div>
+                </div>
+                <!-- Hold confirmation progress bar -->
+                <div>
+                    <div class="flex justify-between text-xs text-slate-400 mb-1">
+                        <span>Hold Confirmation</span>
+                        <span id="hold-percentage">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div id="hold-bar" class="bg-indigo-500 h-full w-0 transition-all duration-100"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Speech & Sentence Output Box -->
+            <div class="glass-panel rounded-2xl p-6 flex-grow flex flex-col justify-between border border-white/10 glow-indigo">
+                <div>
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-widest">Accumulated Phrase</h2>
+                        <!-- Audio Wave indicator -->
+                        <div id="speech-wave" class="flex items-center gap-1 opacity-0 transition-opacity duration-300">
+                            <span class="text-xs text-blue-400 mr-1 font-semibold">Speaking</span>
+                            <div class="wave-bar"></div>
+                            <div class="wave-bar"></div>
+                            <div class="wave-bar"></div>
+                            <div class="wave-bar"></div>
+                            <div class="wave-bar"></div>
+                        </div>
+                    </div>
+                    <p id="phrase-text" class="text-2xl font-bold text-slate-100 min-h-[100px] bg-slate-900/50 p-4 rounded-xl border border-slate-800/80 break-words">
+                        (Awaiting prediction...)
+                    </p>
+                </div>
+
+                <div class="mt-6 flex flex-col gap-3">
+                    <button id="btn-speak" class="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 font-bold transition-all shadow-lg active:scale-[0.98] text-center text-slate-950">
+                        🔊 Speak Phrase (TTS)
+                    </button>
+                    <p class="text-center text-[11px] text-slate-500">
+                        Or press 's' key to speak | 'c' key to clear.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full py-6 mt-8 border-t border-slate-900 glass-panel">
+        <div class="max-w-6xl mx-auto px-6 text-center text-slate-500 text-xs flex flex-col sm:flex-row justify-between items-center gap-2">
+            <p>AI-Powered Sign Language to Speech Converter</p>
+            <p>Final Year Engineering Project &copy; 2026</p>
+        </div>
+    </footer>
+
+    <!-- Camera Error Modal -->
+    <div id="camera-modal" class="fixed inset-0 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm z-50 hidden">
+        <div class="bg-slate-900 border border-slate-800 max-w-lg w-full mx-4 rounded-2xl p-6 shadow-2xl relative animate-in fade-in duration-200">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 rounded-full bg-rose-500/10 text-rose-400 flex items-center justify-center flex-shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <h3 class="text-lg font-bold text-slate-100">Camera Access Blocked / Failed</h3>
+            </div>
+            
+            <div class="space-y-4 text-sm text-slate-300">
+                <p id="modal-error-desc">
+                    Your browser has blocked access to the webcam or no camera was found.
+                </p>
+                
+                <div class="border-t border-slate-800 pt-3">
+                    <p class="font-semibold text-indigo-400 mb-2">How to Fix This:</p>
+                    <ul class="list-disc pl-5 space-y-3 text-xs text-slate-400">
+                        <li>
+                            <strong class="text-slate-200">Secure Origin (HTTPS):</strong> Browsers block camera access on IP addresses (like <span class="font-mono text-rose-300">172.20.10.9</span>) unless served over HTTPS. 
+                            <span class="block mt-1">To enable HTTPS, run: <code class="bg-slate-950 px-1.5 py-0.5 rounded text-indigo-300 font-mono select-all">pip install pyopenssl cryptography</code> on the host, restart the server, and navigate to <a href="https://172.20.10.9:5000" class="text-emerald-400 underline font-semibold font-mono">https://172.20.10.9:5000</a> (accept the browser warning).</span>
+                        </li>
+                        <li>
+                            <strong class="text-slate-200">Chrome/Edge Flags (Easiest for testing):</strong> Allow camera permissions for this specific IP:
+                            <ol class="list-decimal pl-4 mt-1 space-y-1">
+                                <li>Open a tab and go to: <code class="bg-slate-950 px-1 py-0.5 rounded text-indigo-300 font-mono">chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
+                                <li>Set this flag to <strong class="text-slate-200">Enabled</strong>.</li>
+                                <li>Paste <code class="bg-slate-950 px-1.5 py-0.5 rounded text-emerald-400 font-mono">http://172.20.10.9:5000</code> into the text area.</li>
+                                <li>Click <strong class="text-slate-200">Relaunch</strong> at the bottom right.</li>
+                            </ol>
+                        </li>
+                        <li>
+                            <strong class="text-slate-200">Access via Localhost:</strong> If you are testing on the same computer running Flask, simply access:
+                            <a href="http://127.0.0.1:5000" class="text-indigo-400 hover:underline block mt-0.5 font-mono">http://127.0.0.1:5000</a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end">
+                <button id="btn-close-modal" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold transition-all active:scale-95 border border-slate-700">
+                    Dismiss
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Client-side Logic Script -->
+    <script>
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const context = canvas.getContext('2d');
+        const processedFeed = document.getElementById('processed-feed');
+        const cameraPlaceholder = document.getElementById('camera-placeholder');
+        const predictionBadge = document.getElementById('prediction-badge');
+        
+        // Buttons
+        const btnStart = document.getElementById('btn-start');
+        const btnStop = document.getElementById('btn-stop');
+        const btnSpace = document.getElementById('btn-space');
+        const btnBackspace = document.getElementById('btn-backspace');
+        const btnClear = document.getElementById('btn-clear');
+        const btnSpeak = document.getElementById('btn-speak');
+        const btnCloseModal = document.getElementById('btn-close-modal');
+
+        // Output fields
+        const charPrediction = document.getElementById('char-prediction');
+        const charConfidence = document.getElementById('char-confidence');
+        const hudPrediction = document.getElementById('hud-prediction');
+        const phraseText = document.getElementById('phrase-text');
+        const speechWave = document.getElementById('speech-wave');
+        const holdBar = document.getElementById('hold-bar');
+        const holdPercentage = document.getElementById('hold-percentage');
+
+        let stream = null;
+        let isStreaming = false;
+        let predictionTimeout = null;
+        const fps = 8; // target prediction frequency per second (optimal for network overhead)
+
+        // Web camera toggle functionality
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480, facingMode: 'user' }
+                });
+                video.srcObject = stream;
+                
+                // Show processed image feed, hide placeholder
+                processedFeed.classList.remove('hidden');
+                cameraPlaceholder.classList.add('hidden');
+                predictionBadge.classList.remove('hidden');
+                
+                btnStart.disabled = true;
+                btnStop.disabled = false;
+                
+                // Set canvas size match
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    isStreaming = true;
+                    startStreamingPredictions();
+                };
+            } catch (err) {
+                console.error("Camera access failed:", err);
+                
+                // Update and show modal
+                const modal = document.getElementById('camera-modal');
+                const desc = document.getElementById('modal-error-desc');
+                
+                let errorMsg = `Error: ${err.name || 'UnknownError'} - ${err.message || 'Camera blocked or not found.'}`;
+                if (!window.isSecureContext) {
+                    errorMsg += `<br><br><span class="text-rose-400 font-semibold">Insecure Context Detected:</span> Modern browsers require HTTPS or localhost to access the webcam. Because you accessed this page via an IP address over HTTP, camera permissions were automatically blocked by your browser.`;
+                }
+                
+                desc.innerHTML = errorMsg;
+                modal.classList.remove('hidden');
+            }
+        }
+
+        function stopCamera() {
+            isStreaming = false;
+            if (predictionTimeout) {
+                clearTimeout(predictionTimeout);
+                predictionTimeout = null;
+            }
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+                stream = null;
+            }
+            
+            processedFeed.classList.add('hidden');
+            cameraPlaceholder.classList.remove('hidden');
+            predictionBadge.classList.add('hidden');
+            
+            btnStart.disabled = false;
+            btnStop.disabled = true;
+            
+            // Clear outputs
+            charPrediction.innerText = '-';
+            charConfidence.innerText = '0.0%';
+            hudPrediction.innerText = 'None';
+            holdBar.style.width = '0%';
+            holdPercentage.innerText = '0%';
+        }
+
+        // Sequential loop to capture frame and post to predict endpoint
+        async function startStreamingPredictions() {
+            if (!isStreaming || !stream) return;
+            
+            const startTime = Date.now();
+            
+            // Draw current frame to canvas
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Compress & encode frame as base64 jpeg
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: dataUrl })
+                });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    // Display the processed output overlay image
+                    processedFeed.src = data.processed_image;
+                    
+                    // Update Predictions and text HUD
+                    charPrediction.innerText = data.prediction + (data.simulation_mode ? ' [SIM]' : '');
+                    charConfidence.innerText = `${(data.confidence * 100).toFixed(1)}%`;
+                    hudPrediction.innerText = `${data.prediction} (${(data.confidence * 100).toFixed(0)}%)${data.simulation_mode ? ' [SIM]' : ''}`;
+                    phraseText.innerText = data.accumulated_text || '(Awaiting prediction...)';
+                    
+                    // Hold progress updating
+                    const progressPercent = Math.min(100, Math.round(data.hold_progress * 100));
+                    holdBar.style.width = `${progressPercent}%`;
+                    holdPercentage.innerText = `${progressPercent}%`;
+
+                    // Speaking wave toggle
+                    if (data.speaking) {
+                        speechWave.classList.remove('opacity-0');
+                    } else {
+                        speechWave.classList.add('opacity-0');
+                    }
+                }
+            } catch (error) {
+                console.error("Prediction API failed:", error);
+            }
+            
+            // Schedule the next frame processing to maintain the target frame rate sequential flow
+            if (isStreaming) {
+                const elapsedTime = Date.now() - startTime;
+                const delay = Math.max(0, (1000 / fps) - elapsedTime);
+                predictionTimeout = setTimeout(startStreamingPredictions, delay);
+            }
+        }
+
+        // Event listeners for custom phrase operations
+        async function clearText() {
+            const res = await fetch('/clear', { method: 'POST' });
+            const data = await res.json();
+            phraseText.innerText = '(Awaiting prediction...)';
+        }
+
+        async function speakPhrase() {
+            speechWave.classList.remove('opacity-0');
+            const res = await fetch('/speak', { method: 'POST' });
+            const data = await res.json();
+            setTimeout(() => {
+                speechWave.classList.add('opacity-0');
+            }, 2000);
+        }
+
+        async function sendHotkey(action) {
+            const res = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ hotkey: action })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                phraseText.innerText = data.accumulated_text || '(Awaiting prediction...)';
+            }
+        }
+
+        btnStart.addEventListener('click', startCamera);
+        btnStop.addEventListener('click', stopCamera);
+        btnClear.addEventListener('click', clearText);
+        btnSpeak.addEventListener('click', speakPhrase);
+        if (btnCloseModal) {
+            btnCloseModal.addEventListener('click', () => {
+                document.getElementById('camera-modal').classList.add('hidden');
+            });
+        }
+
+        btnSpace.addEventListener('click', () => sendHotkey('space'));
+        btnBackspace.addEventListener('click', () => sendHotkey('backspace'));
+
+        // Global hotkeys handler matches key commands from app.py
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 's' || e.key === 'S') {
+                speakPhrase();
+            } else if (e.key === 'c' || e.key === 'C') {
+                clearText();
+            } else if (e.key === ' ') {
+                e.preventDefault();
+                sendHotkey('space');
+            } else if (e.key === 'Backspace') {
+                sendHotkey('backspace');
+            }
+        });
+    </script>
+</body>
+</html>
